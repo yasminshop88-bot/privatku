@@ -43,10 +43,46 @@ CC.daftar('auth.login', {
   }
 });
 
-// Info publik untuk layar masuk (nama, logo, WA admin) — tanpa data pribadi
+/* ---------- Masuk dengan Google ----------
+   Frontend (Google Identity Services) mengirim ID token. Server memeriksanya ke Google
+   (di luar lock), lalu mencocokkan email dengan kolom email akun. PIN tetap berlaku. */
+CC.POLA_CLIENT_ID = /^\d{6,}-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+CC.normEmail = function (v) { return String(v || '').trim().toLowerCase(); };
+CC.daftar('auth.google', {
+  publik: true, tulis: true,
+  pra: function (ctx, p) {                                                  // panggilan ke Google: di luar lock
+    var cid = CC.env.prop('GOOGLE_CLIENT_ID');
+    if (!cid) throw CC.galat('VALIDATION', 'Masuk dengan Google belum diaktifkan. Gunakan nomor HP/ID dan PIN.');
+    var t = CC.teks(p.credential, 4096);
+    CC.wajib(t.split('.').length === 3, 'Token Google tidak valid. Coba lagi.');
+    var c = CC.env.verifikasiGoogle(t);                                     // klaim token, atau null bila Google menolak
+    if (!c) throw CC.galat('AUTH_FAILED', 'Login Google gagal diverifikasi. Coba lagi.');
+    if (c.aud !== cid) throw CC.galat('AUTH_FAILED', 'Token Google ini bukan untuk aplikasi PrivatKu.');
+    if (['accounts.google.com', 'https://accounts.google.com'].indexOf(c.iss) < 0) throw CC.galat('AUTH_FAILED', 'Penerbit token tidak dikenal.');
+    if (!(c.email_verified === true || c.email_verified === 'true')) throw CC.galat('AUTH_FAILED', 'Email akun Google ini belum terverifikasi.');
+    if (CC.num(c.exp) * 1000 < CC.nowMs()) throw CC.galat('AUTH_FAILED', 'Login Google kedaluwarsa. Coba lagi.');
+    var email = CC.normEmail(c.email);
+    CC.wajib(CC.emailValid(email), 'Akun Google tidak memberikan email.');
+    return { email: email };
+  },
+  fn: function (ctx, p) {
+    var email = p._pra.email, db = CC.env.db;
+    var cocok = db.all('Pengguna').filter(function (r) { return CC.normEmail(r.email) === email; });
+    var aktif = cocok.filter(function (r) { return r.status === 'aktif'; });
+    if (!cocok.length) throw CC.galat('AUTH_FAILED', 'Email ' + email + ' belum terdaftar di akun mana pun. Minta admin bimbel menambahkan email ini ke akun Anda, atau masuk dengan nomor HP/ID dan PIN.');
+    if (!aktif.length) throw CC.galat('AUTH_FAILED', 'Akun tidak aktif. Hubungi admin bimbel.');
+    if (aktif.length > 1) throw CC.galat('AUTH_FAILED', 'Email ini terpasang di lebih dari satu akun. Minta admin memperbaikinya, atau masuk dengan nomor HP/ID dan PIN.');
+    var u = aktif[0];
+    db.update('Pengguna', u.id, { login_terakhir: CC.sekarang() });
+    if (u.peran === 'operator' || u.peran === 'admin') CC.audit({ u: u }, 'login.google', u.id, null, '');
+    return { token: CC.buatToken(u), me: CC.publikPengguna(u) };
+  }
+});
+
+// Info publik untuk layar masuk (nama, logo, WA admin, Client ID Google) — tanpa data pribadi
 CC.daftar('publik.info', {
   publik: true,
-  fn: function () { return { NAMA_BIMBEL: CC.set('NAMA_BIMBEL'), LOGO_URL: CC.set('LOGO_URL'), NO_WA_ADMIN: CC.set('NO_WA_ADMIN'), versi: CC.VERSI }; }
+  fn: function () { return { NAMA_BIMBEL: CC.set('NAMA_BIMBEL'), LOGO_URL: CC.set('LOGO_URL'), NO_WA_ADMIN: CC.set('NO_WA_ADMIN'), GOOGLE_CLIENT_ID: CC.env.prop('GOOGLE_CLIENT_ID') || '', versi: CC.VERSI }; }
 });
 
 /* ---------- boot: semua yang dibutuhkan kerangka dalam 1 panggilan ---------- */
@@ -106,6 +142,12 @@ CC.cekHpUnik = function (hp, kecuali) {
   var bentrok = CC.env.db.all('Pengguna').filter(function (r) { return r.id !== kecuali && r.no_hp && CC.hp08(r.no_hp) === hp; })[0];
   CC.wajib(!bentrok, 'Nomor HP sudah dipakai akun ' + (bentrok ? bentrok.nama : '') + '.', 'no_hp');
 };
+// Email unik per akun: email dipakai untuk Masuk dengan Google, jadi tidak boleh ganda
+CC.cekEmailUnik = function (email, kecuali) {
+  var e = CC.normEmail(email); if (!e) return;
+  var bentrok = CC.env.db.all('Pengguna').filter(function (r) { return r.id !== kecuali && CC.normEmail(r.email) === e; })[0];
+  CC.wajib(!bentrok, 'Email sudah dipakai akun ' + (bentrok ? bentrok.nama : '') + '.', 'email');
+};
 CC.buatPengguna = function (ctx, d) {
   var hp = d.no_hp ? CC.hp08(d.no_hp) : '';
   CC.wajib(CC.teks(d.nama).length >= 2, 'Nama minimal 2 huruf.', 'nama');
@@ -113,10 +155,11 @@ CC.buatPengguna = function (ctx, d) {
   CC.wajib(!d.email || CC.emailValid(d.email), 'Format email tidak valid.', 'email');
   CC.wajib(d.peran !== 'admin' || hp, 'Akun admin wajib punya nomor HP.', 'no_hp');
   CC.cekHpUnik(hp, null);
+  CC.cekEmailUnik(d.email, null);
   if (d.peran === 'operator') CC.wajib(CC.env.db.all('Pengguna').filter(function (r) { return r.peran === 'operator' && r.status === 'aktif'; }).length < 2, 'Operator maksimal 2 orang.');
   var pin = CC.pinAcak(CC.panjangPin(d.peran)), salt = CC.saltBaru();
   var row = {
-    id: CC.idBaru('USR'), nama: CC.teks(d.nama, 80), peran: d.peran, no_hp: hp, id_login: CC.idLoginBaru(d.peran), email: CC.teks(d.email, 120).toLowerCase(),
+    id: CC.idBaru('USR'), nama: CC.teks(d.nama, 80), peran: d.peran, no_hp: hp, id_login: CC.idLoginBaru(d.peran), email: CC.normEmail(CC.teks(d.email, 120)),
     pin_hash: CC.env.hashPin(pin, salt), salt: salt, status: 'aktif', gagal_login: 0, kunci_sampai: '', login_terakhir: '', dibuat_pada: CC.sekarang(), diubah_pada: ''
   };
   CC.env.db.insert('Pengguna', [row]);
@@ -159,11 +202,12 @@ CC.daftar('akun.simpan', {
       CC.wajib(!hp || CC.hpValid(hp), 'Nomor HP harus format Indonesia (08… atau 62…).', 'no_hp');
       CC.wajib(!p.email || CC.emailValid(p.email), 'Format email tidak valid.', 'email');
       CC.cekHpUnik(hp, u.id);
+      CC.cekEmailUnik(p.email, u.id);
       if (u.peran === 'operator' && peran !== 'operator') CC.wajib(db.all('Pengguna').filter(function (r) { return r.peran === 'operator' && r.status === 'aktif' && r.id !== u.id; }).length >= 1, 'Harus selalu ada minimal satu Operator aktif.');
-      db.update('Pengguna', u.id, { nama: CC.teks(p.nama, 80), no_hp: hp, email: CC.teks(p.email, 120).toLowerCase(), peran: peran, diubah_pada: CC.sekarang() });
+      db.update('Pengguna', u.id, { nama: CC.teks(p.nama, 80), no_hp: hp, email: CC.normEmail(CC.teks(p.email, 120)), peran: peran, diubah_pada: CC.sekarang() });
       if (u.peran !== peran) CC.cabutSesi(u.id);
       hasil.id = u.id;
-      CC.audit(ctx, 'akun.ubah', u.id, { nama: p.nama, peran: peran, no_hp: hp }, p.alasan);
+      CC.audit(ctx, 'akun.ubah', u.id, { nama: p.nama, peran: peran, no_hp: hp, email: CC.normEmail(p.email) }, p.alasan);
     } else {                                                               // buat
       var b = CC.buatPengguna(ctx, p);
       hasil.id = b.row.id; hasil.pin.push({ nama: b.row.nama, id_login: b.row.id_login, no_hp: b.row.no_hp, pin: b.pin });

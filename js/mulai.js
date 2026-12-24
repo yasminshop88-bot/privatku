@@ -1,6 +1,6 @@
 /* PrivatKu · titik mulai. Mode demo memuat logika bersama + adaptor peramban lebih dulu. */
 (function () {
-  var V = '1.0.0';
+  var V = '1.1.0';
   function muatBerurutan(daftar) {
     return new Promise(function (ok, gagal) {
       var sisa = daftar.length;

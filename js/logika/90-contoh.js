@@ -80,10 +80,11 @@ CC.isiContoh = function (opsi) {
   var akun = function (id, nama, peran, hp, idl, pin, email) {
     var salt = CC.saltBaru(); return { id: id, nama: nama, peran: peran, no_hp: hp, id_login: idl, email: email || '', pin_hash: CC.env.hashPin(pin, salt), salt: salt, status: 'aktif', gagal_login: 0, kunci_sampai: '', login_terakhir: '', dibuat_pada: tgl(-90), diubah_pada: '' };
   };
+  CC.env.setProp('GOOGLE_CLIENT_ID', '000000000000-demo.apps.googleusercontent.com');   // mode demo: tombol Google disimulasikan
   ins('Pengguna', [
-    akun('USR-OP', 'Budi Santoso', 'operator', '081100000001', 'OP-01', '12345678'),
-    akun('USR-AD', 'Kak Rina', 'admin', '081100000002', 'AD-01', '123456'),
-    akun('USR-M1', 'Rizky Pratama', 'murid', '', 'PK-0001', '123456'),
+    akun('USR-OP', 'Budi Santoso', 'operator', '081100000001', 'OP-01', '12345678', 'budi@contoh.id'),
+    akun('USR-AD', 'Kak Rina', 'admin', '081100000002', 'AD-01', '123456', 'rina@contoh.id'),
+    akun('USR-M1', 'Rizky Pratama', 'murid', '', 'PK-0001', '123456', 'rizky@contoh.id'),
     akun('USR-M2', 'Salsa Putri', 'murid', '', 'PK-0002', '123456'),
     akun('USR-M3', 'Andi Wijaya', 'murid', '085611223344', 'PK-0003', '123456'),
     akun('USR-O1', 'Dewi Lestari', 'orang_tua', '081855443322', 'OT-0001', '123456', 'dewi@contoh.id'),

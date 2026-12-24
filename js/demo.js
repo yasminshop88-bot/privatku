@@ -33,7 +33,7 @@ var Demo = (function () {
   function b64url(bytes) { return b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
   /* ---------- penyimpanan ---------- */
-  var KUNCI = 'privatku_demo_v1', T = {}, props = {}, berkas = {}, nq = 0;
+  var KUNCI = 'privatku_demo_v2', T = {}, props = {}, berkas = {}, nq = 0;
   function uuid() { return crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
   function tabel(t) { if (!T[t]) T[t] = { rows: [], ver: uuid().slice(0, 6), ubah: 0, idx: null }; return T[t]; }
   function pk(t) { return CC.SKEMA[t][0]; }
@@ -92,6 +92,8 @@ var Demo = (function () {
       var f = ambilBerkasLokal(id); if (!f) throw CC.galat('VALIDATION', 'Berkas demo tidak ditemukan (mungkin terhapus dari penyimpanan browser).'); return f;
     },
     hapusBerkas: function (id) { delete berkas[id]; try { localStorage.removeItem('privatku_demo_f_' + id); } catch (e) { } },
+    // Simulasi: di server asli token diperiksa ke Google (tokeninfo). Di demo, isi token simulasi dibaca langsung.
+    verifikasiGoogle: function (t) { var b = String(t).split('.'); if (b[0] !== 'demo') return null; try { return JSON.parse(CC.env.b64dec(b[1])); } catch (e) { return null; } },
     berkasContoh: function (nama, judul, baris) { var b = pdfSederhana(judul, baris), id = 'demo-' + uuid().slice(0, 8); simpanBerkasLokal(id, { nama: nama, mime: 'application/pdf', base64: b }); return { id: id, ukuran: Math.floor(b.length * 3 / 4) }; }
   };
 
@@ -141,6 +143,7 @@ var Demo = (function () {
   /* ---------- mulai ---------- */
   if (!muatLokal() || !db.all('Pengguna').length) { T = {}; props = {}; CC.isiContoh({ akunDemo: true }); simpanLokal(); }
   return {
+    tokenGoogle: function (email) { return 'demo.' + b64url(utf8(JSON.stringify({ iss: 'https://accounts.google.com', aud: props.GOOGLE_CLIENT_ID || '', email: email, email_verified: 'true', exp: String(Math.floor(Date.now() / 1000) + 600) }))) + '.simulasi'; },
     aturUlang: function () { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('privatku_demo') === 0 || k.indexOf('tes_') === 0) localStorage.removeItem(k); }); T = {}; props = {}; berkas = {}; CC._memo = {}; CC.isiContoh({ akunDemo: true }); simpanLokal(); },
     db: db
   };

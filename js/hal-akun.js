@@ -57,7 +57,7 @@ function formAkun(a, d, bolehPeran) {
   Modal.buka({
     judul: a.id ? 'Ubah akun' : 'Akun baru', lebar: true,
     isi: '<form class="form"><div class="grid-2">' + pilih('peran', 'Peran', a.peran, bolehPeran.map(function (p) { return [p, CC.LABEL_PERAN[p]]; }), a.id && !op ? { gaya: 'pointer-events:none;opacity:.7' } : null) + inp('nama', 'Nama lengkap', a.nama) + '</div>' +
-      '<div class="grid-2">' + inp('no_hp', 'Nomor HP (WhatsApp)', a.no_hp, { type: 'tel', ph: '08xxxxxxxxxx', bantu: 'Opsional untuk murid; dipakai untuk login & pengingat WA.' }) + inp('email', 'Email (opsional)', a.email, { type: 'email', ph: 'nama@email.com', bantu: 'Untuk kiriman kwitansi PDF.' }) + '</div>' +
+      '<div class="grid-2">' + inp('no_hp', 'Nomor HP (WhatsApp)', a.no_hp, { type: 'tel', ph: '08xxxxxxxxxx', bantu: 'Opsional untuk murid; dipakai untuk login & pengingat WA.' }) + inp('email', 'Email (opsional)', a.email, { type: 'email', ph: 'nama@email.com', bantu: 'Untuk kwitansi PDF dan Masuk dengan Google. Satu email untuk satu akun.' }) + '</div>' +
       '<div id="blok-murid" class="form"><div class="pemisah"></div><b style="font-weight:500">Profil siswa</b><div class="grid-3">' + inp('kelas', 'Kelas', s.kelas, { ph: 'mis. XI IPA' }) + inp('sekolah', 'Sekolah', s.sekolah) + pilih('id_paket', 'Paket les', s.id_paket || '', [['', '— Pilih paket —']].concat(d.paket.filter(function (p) { return p.aktif !== 'tidak' || p.id === s.id_paket; }).map(function (p) { return [p.id, p.nama + ' · ' + rp(p.harga_bulanan)]; }))) + '</div>' +
       '<div class="grid-2">' + inp('tanggal_mulai', 'Mulai les', s.tanggal_mulai || CC.hariIni(), { type: 'date' }) + pilih('status_aktif', 'Status siswa', s.status_aktif || 'aktif', [['aktif', 'Aktif'], ['nonaktif', 'Nonaktif (berhenti/cuti)']]) + '</div>' +
       medan('id_orang_tua', 'Orang tua / wali', '<div class="pilih-grid">' + ortu.map(function (o) { return '<label><input type="checkbox" name="id_orang_tua" data-banyak value="' + o.id + '"' + (ortuDipilih.indexOf(o.id) >= 0 ? ' checked' : '') + '>' + esc(o.nama) + '</label>'; }).join('') + '<label><input type="checkbox" id="ortu-baru-cek">+ Buat akun orang tua baru</label></div>') +
@@ -168,20 +168,37 @@ function opPengaturan(ctx, d, tabs) {
   };
   var rahasia = d.rahasia.map(function (r) { return '<div class="kartu lilac" style="display:grid;gap:10px"><div class="baris antara"><b style="font-weight:500">' + ikon('key', 'kk') + ' ' + esc(r.label) + '</b>' + (r.ada ? '<span class="status ok mono">' + esc(r.samaran) + '</span>' : '<span class="status telat">Belum diisi</span>') + '</div><div class="baris" data-sub="' + r.kunci + '"><input class="input tumbuh" data-nilai type="password" autocomplete="off" placeholder="Tempel token baru (kosong = tidak berubah)"><button class="tombol kecil" type="button">Simpan</button>' + (r.ada ? '<button class="tombol kecil bahaya" type="button" data-hapus-rahasia="' + r.kunci + '">Hapus</button>' : '') + '</div><small class="muted">Disimpan di Script Properties, tidak pernah di Sheets atau di browser.</small></div>'; }).join('');
   ctx.el.innerHTML = tabs + '<form class="form" id="f-set">' + grup.map(function (g, i) { return '<div class="kartu" style="display:grid;gap:14px"><h3>' + g[0] + '</h3>' + (i === 2 ? '<div class="daftar" style="gap:8px">' : '<div class="grid-2">') + g[1].map(medanSet).join('') + '</div>' + (i === 2 ? rahasia + '<div class="baris" data-sub="uji"><input class="input tumbuh" data-nohp placeholder="08… nomor untuk uji WhatsApp" type="tel"><button class="tombol kecil sekunder" type="button">' + ikon('send', 'kk') + 'Kirim pesan uji</button></div>' : '') + '</div>'; }).join('') +
+    kartuGoogle(d.google || {}) +
     '<div class="kartu kuning" style="display:grid;gap:12px;position:sticky;bottom:calc(var(--nav-bawah) + 8px)">' + area('alasan', 'Alasan perubahan (dicatat di log audit)', '', { ph: 'mis. Ganti nomor rekening' }) + '<button class="tombol" type="submit" style="justify-self:end">' + ikon('check', 'k') + 'Simpan pengaturan</button></div></form>';
   ctx.on('submit', '#f-set', function (e, f) {
     e.preventDefault(); var v = ambilForm(f), nilai = {}; bersihGalat(f);
     Object.keys(v).forEach(function (k) { if (P[k]) nilai[k] = v[k] === true ? 'on' : v[k] === false ? 'off' : v[k]; });
     tombolMuat(f.querySelector('[type=submit]'), simpan('pengaturan.simpan', { nilai: nilai, alasan: v.alasan })).then(function (r) { toast(r.diubah.length ? r.diubah.length + ' pengaturan disimpan.' : 'Tidak ada yang berubah.'); }, function (er) { tampilGalat(f, er); });
   });
+  ctx.on('click', '[data-salin-asal]', function (e, b) { e.preventDefault(); (navigator.clipboard ? navigator.clipboard.writeText(b.getAttribute('data-salin-asal')) : Promise.reject()).then(function () { toast('Alamat disalin.'); }, function () { toast('Salin manual: ' + b.getAttribute('data-salin-asal'), 'galat'); }); });
   ctx.on('click', '[data-sub] button', function (e, b) {
     e.preventDefault(); var box = b.closest('[data-sub]'), sub = box.getAttribute('data-sub');
     if (sub === 'uji') return tombolMuat(b, T('notif.uji', { no_hp: box.querySelector('[data-nohp]').value })).then(function () { toast('Pesan uji masuk antrean. Cek WhatsApp dalam ±1 menit.'); }, galatToast);
+    if (sub === 'google') {
+      var mati = b.hasAttribute('data-nonaktif-google'), cid = mati ? '' : box.querySelector('[data-nilai]').value.trim();
+      if (!mati && !cid) return toast('Tempel Client ID dari Google Cloud dulu.');
+      return (mati ? konfirmasi({ judul: 'Nonaktifkan Masuk dengan Google?', pesan: 'Tombol Google hilang dari layar masuk. Semua pengguna tetap bisa masuk dengan nomor HP/ID dan PIN.', ok: 'Nonaktifkan', bahaya: true }) : Promise.resolve(true)).then(function (y) {
+        if (y) tombolMuat(b, simpan('google.atur', { client_id: cid })).then(function (r) { toast(!r.berubah ? 'Tidak ada yang berubah.' : cid ? 'Masuk dengan Google aktif. Tombolnya muncul di layar masuk.' : 'Masuk dengan Google dinonaktifkan.'); }, galatToast);
+      });
+    }
     var hapus = b.hasAttribute('data-hapus-rahasia'), nilai = hapus ? '__HAPUS__' : box.querySelector('[data-nilai]').value;
     if (!nilai) return toast('Kolom token kosong — tidak ada yang berubah.');
     if (!hapus && !String(nilai).trim()) return;
     (hapus ? konfirmasi({ judul: 'Hapus token?', pesan: 'WhatsApp berhenti terkirim.', ok: 'Hapus', bahaya: true }) : Promise.resolve(true)).then(function (y) { if (y) tombolMuat(b, simpan('rahasia.simpan', { kunci: sub, nilai: nilai })).then(function () { toast(hapus ? 'Token dihapus.' : 'Token disimpan.'); }, galatToast); });
   });
+}
+// Kartu "Masuk dengan Google" di Panel Operator → Pengaturan
+function kartuGoogle(g) {
+  var asal = location.origin;
+  return '<div class="kartu" style="display:grid;gap:12px"><div class="baris antara"><h3>' + LOGO_G + ' Masuk dengan Google</h3>' + (g.client_id ? '<span class="status ok">Aktif</span>' : '<span class="status telat">Nonaktif</span>') + '</div>' +
+    '<p class="muted" style="margin:0">Pengguna yang emailnya tercatat di akunnya bisa masuk dengan akun Google, tanpa PIN. PIN tetap berlaku untuk semua orang. Saat ini <b>' + CC.num(g.akun_beremail) + '</b> akun aktif sudah punya email.</p>' +
+    '<div data-sub="google" style="display:grid;gap:8px"><input class="input mono" data-nilai value="' + esc(g.client_id || '') + '" placeholder="1234567890-xxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="Google Client ID" style="width:100%;font-size:13px"><div class="baris rapat"><button class="tombol kecil" type="button">Simpan Client ID</button>' + (g.client_id ? '<button class="tombol kecil bahaya" type="button" data-nonaktif-google>Nonaktifkan</button>' : '') + '</div></div>' +
+    '<small class="muted">Di Google Cloud, daftarkan alamat ini pada <b>Authorized JavaScript origins</b>: <b class="mono">' + esc(asal) + '</b> <button class="tautan" type="button" data-salin-asal="' + esc(asal) + '" style="font-size:12.5px">Salin</button>' + (MODE_DEMO ? '<br>Mode demo: tombol Google disimulasikan, tidak terhubung ke Google.' : '') + '</small></div>';
 }
 function opAudit(ctx, d, tabs) {
   var cari = ctx.q.cari || '', hal = d.halaman, maks = Math.max(1, Math.ceil(d.total / d.per));

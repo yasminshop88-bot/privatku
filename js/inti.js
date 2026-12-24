@@ -63,7 +63,7 @@ var API = {
       if (res.nq > 0) kurasNotif();
       if (!res.ok) {
         var er = res.error || {};
-        if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login') Sesi.berakhir(er.message);
+        if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login' && action !== 'auth.google') Sesi.berakhir(er.message);
         throw new ApiError(er.code, er.message, er.fields);
       }
       if (!BACA[action] && action !== 'batch') Data.setelahTulis(isiPlaceholder(o.sesudah, res.data), res.sesudah);
@@ -199,12 +199,15 @@ var Sesi = {
     try { sessionStorage.setItem('boot_' + this.uid(), JSON.stringify(b)); } catch (e) { }
   },
   pilihAnak: function (id) { this.anak = id; try { localStorage.setItem('anak_' + this.uid(), id); sessionStorage.setItem('anak_' + this.uid(), id); } catch (e) { } },
-  masuk: function (login, pin) {
+  masuk: function (login, pin) { return this._masuk('auth.login', { login: login, pin: pin }); },
+  masukGoogle: function (credential) { return this._masuk('auth.google', { credential: credential }); },
+  // login → boot → data halaman tujuan dalam 1 panggilan (_sesudah)
+  _masuk: function (aksi, payload) {
     var tujuan = Router.urai().id, def = Halaman[tujuan];
     if (!def || def.publik || tujuan === 'masuk') { tujuan = 'beranda'; def = Halaman.beranda; }
     Data.hapusSemua();
     var muatTujuan = def && def.muat && !def.publik ? def.muat({}, []) : [];
-    return T('auth.login', { login: login, pin: pin }, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muatTujuan).slice(0, 6) }).then(function (res) {
+    return T(aksi, payload, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muatTujuan).slice(0, 6) }).then(function (res) {
       Sesi.simpan(res.data.token, res.data.me);
       Sesi.anak = '';
       var boot = res.sesudah && res.sesudah[0];

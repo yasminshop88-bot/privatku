@@ -10,7 +10,7 @@ CC.A = CC.A || {};                                   // aman walau urutan berkas
 CC.daftar = CC.daftar || function (nama, def) { def.nama = nama; CC.A[nama] = def; };
 CC.STAF = CC.STAF || ['operator', 'admin'];
 CC.SEMUA = CC.SEMUA || ['operator', 'admin', 'murid', 'orang_tua'];
-CC.VERSI = '1.0.0';
+CC.VERSI = '1.1.0';
 CC.SESI_MS = 30 * 24 * 3600 * 1000;          // sesi login berlaku 30 hari (PRD 3.3)
 CC.LABEL_PERAN = { operator: 'Operator', admin: 'Admin', murid: 'Murid', orang_tua: 'Orang Tua' };
 
@@ -165,7 +165,7 @@ CC.saltBaru = function () { return String(CC.env.uuid()).replace(/-/g, ''); };
 CC.panjangPin = function (peran) { return peran === 'operator' ? 8 : 6; };
 
 /* ---------- redaksi untuk log audit ---------- */
-CC.POLA_RAHASIA = /(token|password|sandi|secret|rahasia|api[_-]?key|hash|salt|pin|base64|bukti|berkas)/i;
+CC.POLA_RAHASIA = /(token|password|sandi|secret|rahasia|api[_-]?key|hash|salt|pin|base64|bukti|berkas|credential)/i;
 CC.redaksi = function (o, d) {
   d = d || 0;
   if (o === null || typeof o !== 'object' || d > 3) return o;

@@ -121,7 +121,8 @@ CC.daftar('pengaturan.ambil', {
   fn: function () {
     return {
       pengaturan: Object.keys(CC.DEFAULT_SET).map(function (k) { return { kunci: k, nilai: CC.set(k), bawaan: CC.DEFAULT_SET[k][0], keterangan: CC.DEFAULT_SET[k][1] }; }),
-      rahasia: Object.keys(CC.RAHASIA_BOLEH).map(function (k) { var v = CC.env.prop(k); return { kunci: k, label: CC.RAHASIA_BOLEH[k], ada: !!v, samaran: CC.samarkan(v) }; })
+      rahasia: Object.keys(CC.RAHASIA_BOLEH).map(function (k) { var v = CC.env.prop(k); return { kunci: k, label: CC.RAHASIA_BOLEH[k], ada: !!v, samaran: CC.samarkan(v) }; }),
+      google: { client_id: CC.env.prop('GOOGLE_CLIENT_ID') || '', akun_beremail: CC.env.db.all('Pengguna').filter(function (r) { return r.status === 'aktif' && CC.emailValid(r.email); }).length }
     };
   }
 });
@@ -157,6 +158,18 @@ CC.daftar('rahasia.simpan', {
     if (v === '__HAPUS__') CC.env.setProp(k, ''); else CC.env.setProp(k, v);
     CC.audit(ctx, 'rahasia.' + (v === '__HAPUS__' ? 'hapus' : 'ubah'), k, null, p.alasan);
     return { kunci: k, berubah: true, samaran: CC.samarkan(v === '__HAPUS__' ? '' : v) };
+  }
+});
+// Client ID Google bukan rahasia (memang tampil di halaman masuk), tetapi tetap disimpan di Script Properties
+CC.daftar('google.atur', {
+  roles: ['operator'], tulis: true,
+  fn: function (ctx, p) {
+    var v = CC.teks(p.client_id, 200);
+    CC.wajib(!v || CC.POLA_CLIENT_ID.test(v), 'Client ID harus berakhiran .apps.googleusercontent.com (salin dari Google Cloud → Clients).', 'client_id');
+    if (v === (CC.env.prop('GOOGLE_CLIENT_ID') || '')) return { client_id: v, berubah: false };
+    CC.env.setProp('GOOGLE_CLIENT_ID', v);
+    CC.audit(ctx, v ? 'google.aktif' : 'google.nonaktif', 'GOOGLE_CLIENT_ID', v ? { client_id: v } : null, p.alasan);
+    return { client_id: v, berubah: true };
   }
 });
 CC.daftar('audit.list', {
